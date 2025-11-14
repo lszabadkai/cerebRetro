@@ -1,930 +1,1140 @@
-# PRD: P2P WebRTC Retro Board (Vite + esbuild + TypeScript + Lit)
+# Product Requirements Document: RetroBoard MVP (P2P Edition)
 
-## Product Overview
-A serverless, peer-to-peer retrospective board tool using WebRTC. Built with TypeScript and Lit web components, using Vite (with esbuild) for development and bundling into optimized static files for GitHub Pages deployment.
+## 1. Executive Summary
 
-## Core Requirements
+### 1.1 MVP Overview
+RetroBoard is a completely free, privacy-first, serverless retrospective tool built on peer-to-peer WebRTC technology. All data lives exclusively in participants' browsers with zero server-side storage. Perfect for teams who value privacy and want a completely free solution with no data retention concerns.
 
-### 1. Session Management
-- Generate unique room ID on first load (e.g., `retro-abc123xyz`)
-- Room ID stored in URL hash (`https://yoursite.com/#retro-abc123xyz`)
-- Copy shareable link button with toast notification
-- Anyone with link can join the session
-- Room persists as long as at least one participant remains connected
+### 1.2 Key Differentiators
+- **100% Free** - No premium tiers, no limits
+- **Zero Data Retention** - Nothing stored on servers, ever
+- **Privacy-First** - All communication peer-to-peer
+- **No Backend** - Fully serverless architecture
+- **Instant Start** - No signup, no configuration
 
-### 2. P2P State Synchronization
-**Technology:** Trystero library (WebRTC wrapper) with public STUN servers
+### 1.3 MVP Goals
+- Launch within 6-8 weeks
+- Validate P2P collaboration model
+- Achieve 50 active sessions in first month
+- Near-zero operational costs
 
-**State Sync Strategy:**
-- New peer joins → receives full state from any existing peer
-- Any state change → broadcast to all connected peers
-- Conflict resolution: Vector clock or timestamp-based (highest wins)
-- LocalStorage backup: auto-save state on every change (namespaced by room ID)
-- On page load: merge localStorage with peer state (prefer newer version)
-- Handle network splits gracefully
+## 2. Architecture Overview
 
-**State Structure:**
-```typescript
-interface AppState {
-  notes: Map<string, Note>;
-  revealed: boolean;
-  version: number;
-  lastModified: number;
-}
+### 2.1 P2P Stack
+
+**Frontend:**
+- **Framework:** React.js with TypeScript
+- **Styling:** Tailwind CSS
+- **P2P Library:** PeerJS (WebRTC abstraction)
+- **State Sync:** CRDT library (Yjs or Automerge)
+- **Hosting:** Vercel, Netlify, or Cloudflare Pages
+
+**Signaling:**
+- **Purpose:** Initial peer discovery only
+- **Options:**
+  - PeerJS Cloud (free tier)
+  - Self-hosted PeerJS server (Railway/Fly.io free tier)
+  - Multiple fallback signaling servers
+- **No data stored** - Only facilitates WebRTC handshake
+
+**Data Flow:**
+```
+User A Browser ←─────────────→ User B Browser
+     ↓ (only for initial connection)
+  Signaling Server
+     (no data stored)
 ```
 
-### 3. Retro Board Features
-
-#### Columns (3)
-1. **"😊 Went Well"** (green theme: `#10b981`)
-2. **"🤔 To Improve"** (amber theme: `#f59e0b`)
-3. **"🎯 Action Items"** (blue theme: `#3b82f6`)
-
-#### Data Models
-
-```typescript
-type ColumnType = 'went-well' | 'to-improve' | 'actions';
-
-interface Note {
-  id: string;
-  column: ColumnType;
-  text: string;
-  votes: number;
-  votedBy: Set<string>; // peer IDs who voted
-  revealed: boolean;
-  createdAt: number;
-  authorId: string; // peer ID hash (4 chars for color)
-  color?: string;
-}
-
-interface Peer {
-  id: string;
-  name: string;
-  color: string;
-  joinedAt: number;
-  isTyping?: boolean;
-}
-
-interface Column {
-  id: ColumnType;
-  title: string;
-  emoji: string;
-  color: string;
-}
-```
-
-**Features per note:**
-- Add note via textarea + button
-- Click to edit (inline editing)
-- Vote button with counter (can only vote once per note)
-- Delete button (trash icon, only visible on hover)
-- Show author color indicator (small dot)
-- Drag-and-drop to reorder within column (optional stretch goal)
-
-#### Global Controls
-- **"👁️ Reveal All" / "🙈 Hide All"** toggle button
-- **"🗑️ Clear Board"** button with confirmation modal
-- **"💾 Export"** dropdown:
-  - Export as JSON
-  - Export as Markdown
-  - Export as CSV
-- **"⚙️ Settings"** modal:
-  - Change display name
-  - Choose note color
-  - Toggle sound effects
-
-#### Peer Presence
-- Show list of connected peers (avatars with initials)
-- Show typing indicators when someone is adding a note
-- Live peer count badge "X people online"
-
-### 4. UI/UX Requirements
-
-#### Layout Structure
-```
-┌─────────────────────────────────────────┐
-│ <app-header>                            │
-│  - Logo + Title                         │
-│  - Share link + Copy button             │
-│  - <peer-list> (avatars)                │
-│  - Control buttons                      │
-└─────────────────────────────────────────┘
-┌─────────────────────────────────────────┐
-│ <retro-board>                           │
-│ ┌─────────────┐ ┌─────────────┐        │
-│ │<board-column>│ │<board-column>│       │
-│ │ <note-card/> │ │ <note-card/> │       │
-│ │ <note-card/> │ │ <note-card/> │       │
-│ │ <add-note/>  │ │ <add-note/>  │       │
-│ └─────────────┘ └─────────────┘        │
-└─────────────────────────────────────────┘
-┌─────────────────────────────────────────┐
-│ <status-bar>                            │
-│  - Connection status                    │
-│  - Peer count                           │
-│  - Last sync time                       │
-└─────────────────────────────────────────┘
-```
-
-#### Design System
-**Colors:**
-- Primary: `#667eea` (purple)
-- Secondary: `#764ba2` (dark purple)
-- Success: `#10b981` (green)
-- Warning: `#f59e0b` (amber)
-- Info: `#3b82f6` (blue)
-- Background: Gradient `linear-gradient(135deg, #667eea 0%, #764ba2 100%)`
-
-**Typography:**
-- Font: System font stack (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, ...`)
-- Sizes: 14px base, 16px body, 24px heading
-
-**Components:**
-- Buttons: Rounded corners (6px), hover states, active states
-- Cards: White background, shadow, rounded corners (10px)
-- Inputs: Border on focus, transition effects
-- Modals: Backdrop blur, centered, smooth animations
-- Toasts: Slide in from top-right, auto-dismiss after 3s
-
-#### Responsive Breakpoints
-- Mobile: < 640px (1 column)
-- Tablet: 640px - 1024px (2 columns)
-- Desktop: > 1024px (3 columns)
-
-### 5. Technical Architecture
-
-#### Project Structure
-```
-retro-board/
-├── src/
-│   ├── main.ts                      # Entry point, app initialization
-│   ├── app-root.ts                  # Root Lit component
-│   ├── types/
-│   │   ├── index.ts                 # Type exports
-│   │   ├── note.ts                  # Note-related types
-│   │   ├── peer.ts                  # Peer-related types
-│   │   ├── state.ts                 # State types
-│   │   └── messages.ts              # P2P message types
-│   ├── state/
-│   │   ├── store.ts                 # Reactive state store (custom or @lit/context)
-│   │   ├── sync.ts                  # P2P sync logic
-│   │   └── persistence.ts           # LocalStorage operations
-│   ├── p2p/
-│   │   ├── room.ts                  # WebRTC room setup with Trystero
-│   │   ├── peer-manager.ts          # Peer connection handling
-│   │   ├── actions.ts               # P2P action definitions
-│   │   └── protocol.ts              # Message protocol handlers
-│   ├── components/
-│   │   ├── app-header.ts            # Header component
-│   │   ├── retro-board.ts           # Main board component
-│   │   ├── board-column.ts          # Column component
-│   │   ├── note-card.ts             # Note component
-│   │   ├── note-editor.ts           # Inline note editor
-│   │   ├── add-note.ts              # Add note form
-│   │   ├── peer-list.ts             # Connected peers display
-│   │   ├── peer-avatar.ts           # Single peer avatar
-│   │   ├── share-dialog.ts          # Share link dialog
-│   │   ├── settings-modal.ts        # Settings modal
-│   │   ├── confirm-modal.ts         # Confirmation dialog
-│   │   ├── toast-notification.ts    # Toast notification
-│   │   ├── toast-container.ts       # Toast container
-│   │   ├── status-bar.ts            # Footer status bar
-│   │   └── index.ts                 # Component exports
-│   ├── utils/
-│   │   ├── uuid.ts                  # UUID generation
-│   │   ├── colors.ts                # Color generation from peer ID
-│   │   ├── export.ts                # Export to JSON/MD/CSV
-│   │   ├── clipboard.ts             # Clipboard operations
-│   │   ├── time.ts                  # Time formatting utilities
-│   │   └── debounce.ts              # Debounce utility
-│   ├── styles/
-│   │   ├── theme.ts                 # CSS-in-JS theme tokens
-│   │   ├── reset.css                # CSS reset
-│   │   ├── variables.css            # CSS custom properties
-│   │   └── global.css               # Global styles
-│   ├── constants/
-│   │   ├── config.ts                # App configuration
-│   │   ├── columns.ts               # Column definitions
-│   │   └── stun-servers.ts          # STUN server list
-│   └── services/
-│       ├── storage.service.ts       # LocalStorage abstraction
-│       ├── export.service.ts        # Export functionality
-│       └── notification.service.ts  # Toast notifications
-├── public/
-│   ├── index.html                   # HTML entry point
-│   └── favicon.ico                  # Favicon
-├── dist/                            # Build output (gitignored)
-├── .github/
-│   └── workflows/
-│       └── deploy.yml               # GitHub Actions for auto-deploy
-├── package.json
-├── tsconfig.json
-├── vite.config.ts
-├── .gitignore
-└── README.md
-```
-
-#### Technology Stack
-
-**Build Tools:**
-- **Vite 5.x** - Dev server and build orchestrator
-- **esbuild** - TypeScript transpilation and bundling (via Vite)
-- **TypeScript 5.x** - Type safety
-
-**Core Framework:**
-- **Lit 3.x** - Web components library
-
-**Dependencies:**
-```json
-{
-  "dependencies": {
-    "lit": "^3.1.0",
-    "@lit/context": "^1.1.0",
-    "trystero": "^0.19.3",
-    "nanoid": "^5.0.0"
-  },
-  "devDependencies": {
-    "vite": "^5.0.0",
-    "typescript": "^5.3.0",
-    "@types/node": "^20.0.0"
-  }
-}
-```
-
-### 6. Component Architecture (Lit)
-
-#### Example Component Structure
-
-```typescript
-// src/components/note-card.ts
-import { LitElement, html, css } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
-import { Note } from '../types';
-
-@customElement('note-card')
-export class NoteCard extends LitElement {
-  @property({ type: Object }) note!: Note;
-  @property({ type: Boolean }) canEdit = false;
-  @property({ type: Boolean }) canDelete = false;
-  @property({ type: Boolean }) hasVoted = false;
-  
-  @state() private isEditing = false;
-
-  static styles = css`
-    :host {
-      display: block;
-    }
-    
-    .note {
-      background: #fef08a;
-      padding: 12px;
-      border-radius: 5px;
-      box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
-      position: relative;
-      cursor: pointer;
-      transition: transform 0.2s;
-    }
-    
-    .note:hover {
-      transform: rotate(1deg) scale(1.02);
-    }
-    
-    .note.hidden .note-text {
-      filter: blur(5px);
-      user-select: none;
-    }
-    
-    .note-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 8px;
-    }
-    
-    .vote-btn {
-      background: #667eea;
-      color: white;
-      border: none;
-      padding: 4px 12px;
-      border-radius: 12px;
-      cursor: pointer;
-    }
-    
-    .vote-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-  `;
-
-  render() {
-    return html`
-      <div class="note ${!this.note.revealed ? 'hidden' : ''}">
-        ${this.isEditing ? this.renderEditor() : this.renderView()}
-        
-        <div class="note-footer">
-          <button 
-            class="vote-btn" 
-            ?disabled=${this.hasVoted}
-            @click=${this.handleVote}
-          >
-            👍 ${this.note.votes}
-          </button>
-          
-          ${this.canDelete ? html`
-            <button class="delete-btn" @click=${this.handleDelete}>
-              🗑️
-            </button>
-          ` : ''}
-        </div>
-      </div>
-    `;
-  }
-
-  private renderView() {
-    return html`
-      <div 
-        class="note-text" 
-        @click=${() => this.canEdit && (this.isEditing = true)}
-      >
-        ${this.note.text}
-      </div>
-    `;
-  }
-
-  private renderEditor() {
-    return html`
-      <note-editor 
-        .text=${this.note.text}
-        @save=${this.handleSave}
-        @cancel=${() => this.isEditing = false}
-      ></note-editor>
-    `;
-  }
-
-  private handleVote() {
-    this.dispatchEvent(new CustomEvent('vote-note', {
-      detail: { noteId: this.note.id },
-      bubbles: true,
-      composed: true
-    }));
-  }
-
-  private handleDelete() {
-    this.dispatchEvent(new CustomEvent('delete-note', {
-      detail: { noteId: this.note.id },
-      bubbles: true,
-      composed: true
-    }));
-  }
-
-  private handleSave(e: CustomEvent) {
-    this.dispatchEvent(new CustomEvent('update-note', {
-      detail: { noteId: this.note.id, text: e.detail.text },
-      bubbles: true,
-      composed: true
-    }));
-    this.isEditing = false;
-  }
-}
-```
-
-### 7. State Management with @lit/context
-
-```typescript
-// src/state/store.ts
-import { createContext } from '@lit/context';
-import { Note, Peer } from '../types';
-
-export interface AppState {
-  notes: Map<string, Note>;
-  peers: Map<string, Peer>;
-  localPeerId: string | null;
-  revealed: boolean;
-  version: number;
-  lastModified: number;
-  connectionStatus: 'disconnected' | 'connecting' | 'connected';
-}
-
-export const appStateContext = createContext<AppState>('app-state');
-
-export class StateManager {
-  private state: AppState = {
-    notes: new Map(),
-    peers: new Map(),
-    localPeerId: null,
-    revealed: false,
-    version: 0,
-    lastModified: Date.now(),
-    connectionStatus: 'disconnected'
-  };
-
-  private listeners = new Set<(state: AppState) => void>();
-
-  getState(): AppState {
-    return this.state;
-  }
-
-  setState(updates: Partial<AppState>) {
-    this.state = { ...this.state, ...updates };
-    this.notify();
-  }
-
-  subscribe(listener: (state: AppState) => void) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  private notify() {
-    this.listeners.forEach(listener => listener(this.state));
-  }
-
-  // Actions
-  addNote(note: Note) {
-    const notes = new Map(this.state.notes);
-    notes.set(note.id, note);
-    this.setState({
-      notes,
-      version: this.state.version + 1,
-      lastModified: Date.now()
-    });
-  }
-
-  updateNote(id: string, updates: Partial<Note>) {
-    const notes = new Map(this.state.notes);
-    const note = notes.get(id);
-    if (note) {
-      notes.set(id, { ...note, ...updates });
-      this.setState({
-        notes,
-        version: this.state.version + 1,
-        lastModified: Date.now()
-      });
-    }
-  }
-
-  deleteNote(id: string) {
-    const notes = new Map(this.state.notes);
-    notes.delete(id);
-    this.setState({
-      notes,
-      version: this.state.version + 1,
-      lastModified: Date.now()
-    });
-  }
-
-  voteNote(id: string, peerId: string) {
-    const note = this.state.notes.get(id);
-    if (note && !note.votedBy.has(peerId)) {
-      const votedBy = new Set(note.votedBy);
-      votedBy.add(peerId);
-      this.updateNote(id, {
-        votes: note.votes + 1,
-        votedBy
-      });
-    }
-  }
-
-  toggleReveal() {
-    this.setState({
-      revealed: !this.state.revealed,
-      version: this.state.version + 1
-    });
-  }
-
-  clearBoard() {
-    this.setState({
-      notes: new Map(),
-      version: this.state.version + 1,
-      lastModified: Date.now()
-    });
-  }
-
-  addPeer(peer: Peer) {
-    const peers = new Map(this.state.peers);
-    peers.set(peer.id, peer);
-    this.setState({ peers });
-  }
-
-  removePeer(peerId: string) {
-    const peers = new Map(this.state.peers);
-    peers.delete(peerId);
-    this.setState({ peers });
-  }
-}
-
-export const stateManager = new StateManager();
-```
-
-### 8. P2P Implementation
-
-```typescript
-// src/types/messages.ts
-export enum MessageType {
-  FULL_STATE = 'full_state',
-  ADD_NOTE = 'add_note',
-  UPDATE_NOTE = 'update_note',
-  DELETE_NOTE = 'delete_note',
-  VOTE_NOTE = 'vote_note',
-  TOGGLE_REVEAL = 'toggle_reveal',
-  CLEAR_BOARD = 'clear_board',
-  PEER_INFO = 'peer_info',
-  TYPING = 'typing'
-}
-
-export interface Message<T = any> {
-  type: MessageType;
-  version: number;
-  timestamp: number;
-  peerId: string;
-  payload: T;
-}
-
-// src/p2p/room.ts
-import { joinRoom, Room } from 'trystero';
-import { Message, MessageType } from '../types/messages';
-import { AppState } from '../state/store';
-
-export class P2PRoom {
-  private room: Room | null = null;
-  private roomId: string;
-  private peerId: string;
-  private onStateReceived: ((state: AppState, peerId: string) => void) | null = null;
-  private onMessageReceived: ((message: Message, peerId: string) => void) | null = null;
-  private onPeerJoined: ((peerId: string) => void) | null = null;
-  private onPeerLeft: ((peerId: string) => void) | null = null;
-
-  constructor(roomId: string, peerId: string) {
-    this.roomId = roomId;
-    this.peerId = peerId;
-  }
-
-  async connect(): Promise<void> {
-    const config = {
-      appId: 'retro-board-v1',
-      rtcConfig: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:global.stun.twilio.com:3478' }
-        ]
-      }
-    };
-
-    this.room = joinRoom(config, this.roomId);
-
-    // Setup peer event listeners
-    this.room.onPeerJoin(peerId => {
-      console.log('Peer joined:', peerId);
-      this.onPeerJoined?.(peerId);
-    });
-
-    this.room.onPeerLeave(peerId => {
-      console.log('Peer left:', peerId);
-      this.onPeerLeft?.(peerId);
-    });
-
-    // Setup message channels
-    const [sendFullState, receiveFullState] = this.room.makeAction('full_state');
-    const [sendMessage, receiveMessage] = this.room.makeAction('message');
-
-    receiveFullState((state: AppState, peerId: string) => {
-      this.onStateReceived?.(state, peerId);
-    });
-
-    receiveMessage((message: Message, peerId: string) => {
-      this.onMessageReceived?.(message, peerId);
-    });
-
-    // Store send functions
-    (this as any).sendFullState = sendFullState;
-    (this as any).sendMessage = sendMessage;
-  }
-
-  sendState(state: AppState, targetPeerId?: string): void {
-    const send = (this as any).sendFullState;
-    if (send) {
-      targetPeerId ? send(state, targetPeerId) : send(state);
-    }
-  }
-
-  broadcastMessage(message: Message): void {
-    const send = (this as any).sendMessage;
-    if (send) {
-      send(message);
-    }
-  }
-
-  setOnStateReceived(handler: (state: AppState, peerId: string) => void): void {
-    this.onStateReceived = handler;
-  }
-
-  setOnMessageReceived(handler: (message: Message, peerId: string) => void): void {
-    this.onMessageReceived = handler;
-  }
-
-  setOnPeerJoined(handler: (peerId: string) => void): void {
-    this.onPeerJoined = handler;
-  }
-
-  setOnPeerLeft(handler: (peerId: string) => void): void {
-    this.onPeerLeft = handler;
-  }
-
-  disconnect(): void {
-    if (this.room) {
-      this.room.leave();
-      this.room = null;
-    }
-  }
-}
-```
-
-### 9. Build Configuration
-
-#### Vite Config
-```typescript
-// vite.config.ts
-import { defineConfig } from 'vite';
-import { resolve } from 'path';
-
-export default defineConfig({
-  base: './', // For GitHub Pages
-  build: {
-    target: 'esnext',
-    outDir: 'dist',
-    assetsDir: 'assets',
-    sourcemap: false,
-    minify: 'esbuild', // Use esbuild for minification
-    rollupOptions: {
-      input: {
-        main: resolve(__dirname, 'index.html')
-      },
-      output: {
-        entryFileNames: 'app.js',
-        chunkFileNames: 'chunks/[name].[hash].js',
-        assetFileNames: 'assets/[name].[hash][extname]'
-      }
-    },
-    esbuild: {
-      target: 'esnext',
-      treeShaking: true
-    }
-  },
-  esbuild: {
-    jsxFactory: 'h',
-    jsxFragment: 'Fragment',
-    tsconfigRaw: {
-      compilerOptions: {
-        experimentalDecorators: true,
-        useDefineForClassFields: false
-      }
-    }
-  },
-  resolve: {
-    alias: {
-      '@': resolve(__dirname, './src')
-    }
-  },
-  server: {
-    port: 3000,
-    open: true
-  }
-});
-```
-
-#### TypeScript Config
-```json
-// tsconfig.json
-{
-  "compilerOptions": {
-    "target": "ES2020",
-    "useDefineForClassFields": false,
-    "module": "ESNext",
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
-    "skipLibCheck": true,
-
-    /* Bundler mode */
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "noEmit": true,
-
-    /* Linting */
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true,
-
-    /* Decorators */
-    "experimentalDecorators": true,
-
-    /* Path mapping */
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["./src/*"]
-    }
-  },
-  "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
-}
-```
-
-#### Package.json
-```json
-{
-  "name": "p2p-retro-board",
-  "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "lit": "^3.1.0",
-    "@lit/context": "^1.1.0",
-    "trystero": "^0.19.3",
-    "nanoid": "^5.0.0"
-  },
-  "devDependencies": {
-    "vite": "^5.0.0",
-    "typescript": "^5.3.0",
-    "@types/node": "^20.0.0"
-  }
-}
-```
-
-### 10. Key Implementation Details
-
-#### App Root Component
-```typescript
-// src/app-root.ts
-import { LitElement, html, css } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
-import { provide } from '@lit/context';
-import { appStateContext, StateManager, stateManager } from './state/store';
-import { P2PRoom } from './p2p/room';
-import { nanoid } from 'nanoid';
-
-@customElement('app-root')
-export class AppRoot extends LitElement {
-  @provide({ context: appStateContext })
-  @state()
-  private appState = stateManager.getState();
-
-  private p2pRoom: P2PRoom | null = null;
-  private roomId: string;
-  private peerId: string;
-
-  constructor() {
-    super();
-    
-    // Get or generate room ID
-    this.roomId = window.location.hash.slice(1) || this.generateRoomId();
-    if (!window.location.hash) {
-      window.location.hash = this.roomId;
-    }
-
-    // Generate peer ID
-    this.peerId = nanoid(8);
-    
-    // Subscribe to state changes
-    stateManager.subscribe(state => {
-      this.appState = state;
-    });
-  }
-
-  async connectedCallback() {
-    super.connectedCallback();
-    
-    // Initialize P2P
-    await this.initializeP2P();
-  }
-
-  private async initializeP2P() {
-    this.p2pRoom = new P2PRoom(this.roomId, this.peerId);
-    
-    this.p2pRoom.setOnPeerJoined(peerId => {
-      // Send full state to new peer
-      this.p2pRoom?.sendState(stateManager.getState(), peerId);
-    });
-
-    this.p2pRoom.setOnStateReceived((state, peerId) => {
-      // Merge received state if newer
-      if (state.version > stateManager.getState().version) {
-        stateManager.setState(state);
-      }
-    });
-
-    this.p2pRoom.setOnMessageReceived((message, peerId) => {
-      // Handle incremental updates
-      this.handleMessage(message);
-    });
-
-    await this.p2pRoom.connect();
-  }
-
-  private generateRoomId(): string {
-    return 'retro-' + nanoid(10);
-  }
-
-  private handleMessage(message: Message) {
-    // Process P2P messages
-    switch (message.type) {
-      case MessageType.ADD_NOTE:
-        stateManager.addNote(message.payload);
-        break;
-      case MessageType.UPDATE_NOTE:
-        stateManager.updateNote(message.payload.id, message.payload.updates);
-        break;
-      case MessageType.DELETE_NOTE:
-        stateManager.deleteNote(message.payload.id);
-        break;
-      case MessageType.VOTE_NOTE:
-        stateManager.voteNote(message.payload.id, message.peerId);
-        break;
-      case MessageType.TOGGLE_REVEAL:
-        stateManager.toggleReveal();
-        break;
-      case MessageType.CLEAR_BOARD:
-        stateManager.clearBoard();
-        break;
-    }
-  }
-
-  static styles = css`
-    :host {
-      display: block;
-      min-height: 100vh;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    }
-  `;
-
-  render() {
-    return html`
-      <app-header></app-header>
-      <retro-board></retro-board>
-      <status-bar></status-bar>
-      <toast-container></toast-container>
-    `;
-  }
-}
-```
-
-### 11. Error Handling & Edge Cases
-
-#### Connection Issues
-- Show reconnecting status in status bar
-- Queue updates while disconnected
-- Sync when reconnected
-- Fallback to localStorage if isolated
-
-#### Conflicts
-- Use version numbers + timestamps
-- Last write wins (LWW) strategy
-- Show conflict indicator if detected
-- Allow manual refresh to sync
-
-#### Browser Compatibility
-- Check WebRTC support on load
-- Show error message for unsupported browsers
-- Gracefully degrade features
-
-### 12. Build Output
-
-**Development:**
-```bash
-npm run dev
-# Opens http://localhost:3000
-```
-
-**Production Build:**
-```bash
-npm run build
-# Outputs to dist/:
-# - index.html (with inlined/linked assets)
-# - app.js (bundled TypeScript)
-# - assets/ (CSS, other files)
-```
-
-**GitHub Pages Deployment:**
-- Push `dist/` folder contents to `gh-pages` branch
-- Or use GitHub Actions to auto-build and deploy
-
-### 13. Success Criteria
-- [ ] TypeScript compiles without errors
-- [ ] All Lit components render correctly
-- [ ] Can create session and share link
-- [ ] Multiple peers can join and see same board
-- [ ] Notes sync in real-time (<500ms latency)
-- [ ] State persists if 1+ peer remains
-- [ ] New joiners get full state within 2 seconds
-- [ ] Works on mobile, tablet, desktop
-- [ ] Survives page refresh (via localStorage)
-- [ ] Build produces optimized bundle (<200KB gzipped)
-- [ ] No console errors in normal operation
+### 2.2 Connection Model
+
+**Host-Based Architecture:**
+1. **Board Creator = Host**
+   - Creates board in browser
+   - Generates shareable link with peer ID
+   - Acts as "source of truth" while online
+   - All data lives in host's browser
+
+2. **Participants = Peers**
+   - Connect directly to host via WebRTC
+   - Receive initial board state from host
+   - Send updates directly to all peers
+   - Maintain local copy in browser
+
+3. **Host Disconnection Handling**
+   - One peer automatically promoted to new host
+   - Board state preserved in remaining browsers
+   - Seamless transition (participants notice nothing)
 
 ---
 
-**Deliverable:** Modern TypeScript + Lit web app bundled with Vite/esbuild, ready for GitHub Pages deployment.
+## 3. MVP Features
+
+### 3.1 Board Creation & Joining
+
+#### 3.1.1 Create Board
+**Priority:** P0
+
+**User Flow:**
+1. User visits site
+2. Clicks "Create Board"
+3. Selects template (optional)
+4. Board instantly created in browser
+5. Shareable link generated
+
+**Link Format:**
+```
+https://retroboard.app/#/[peer-id]/[board-id]
+
+Example:
+https://retroboard.app/#/abc123xyz/start-stop-continue
+```
+
+**Technical Implementation:**
+- Peer ID generated by PeerJS
+- Board ID is template slug (URL-friendly)
+- Board state stored in browser localStorage
+- Link copied to clipboard automatically
+
+**Requirements:**
+- No server request needed for creation
+- Board state = JSON in memory
+- Persist to localStorage for recovery
+- Generate QR code for easy mobile sharing
+
+**Acceptance Criteria:**
+- ✅ Board created instantly (< 100ms)
+- ✅ Link copied to clipboard
+- ✅ QR code displayed for sharing
+- ✅ Works offline after initial load
+
+#### 3.1.2 Join Board
+**Priority:** P0
+
+**User Flow:**
+1. User receives link
+2. Opens link in browser
+3. Prompted for display name
+4. Connects to host via WebRTC
+5. Receives current board state
+6. Joins session
+
+**Requirements:**
+- Extract peer ID and board ID from URL hash
+- Generate anonymous name with override option
+- Establish WebRTC connection to host
+- Request full board state on connection
+- Show connection status (connecting/connected/failed)
+
+**Connection States:**
+```
+┌─────────────────────────────┐
+│  Connecting to board...     │
+│  ⏳                         │
+└─────────────────────────────┘
+
+┌─────────────────────────────┐
+│  Connected! 5 people here   │
+│  ✅                         │
+└─────────────────────────────┘
+
+┌─────────────────────────────┐
+│  Connection failed          │
+│  Host may be offline        │
+│  [Try Again] [Create New]   │
+└─────────────────────────────┘
+```
+
+**Acceptance Criteria:**
+- ✅ Connects to host within 3 seconds
+- ✅ Receives full board state
+- ✅ Handles host offline gracefully
+- ✅ Fallback to TURN server if needed
+
+---
+
+### 3.2 Templates
+
+#### 3.2.1 Built-in Templates
+**Priority:** P0
+
+**Templates (4 total):**
+
+1. **Start, Stop, Continue**
+   - 3 columns: "Start Doing", "Stop Doing", "Continue Doing"
+   - Green, Red, Blue colors
+
+2. **What Went Well / What Needs Improvement / Action Items**
+   - 3 columns for structured feedback
+   - Yellow, Orange, Purple colors
+
+3. **4Ls: Liked, Learned, Lacked, Longed For**
+   - 4 columns for deep reflection
+   - Blue, Green, Red, Yellow colors
+
+4. **Blank Board**
+   - 3 default columns (customizable)
+   - Neutral gray colors
+
+**Data Structure:**
+```typescript
+interface Template {
+  id: string;
+  name: string;
+  description: string;
+  columns: Array<{
+    id: string;
+    title: string;
+    color: string;
+  }>;
+}
+
+// Example
+{
+  id: "start-stop-continue",
+  name: "Start, Stop, Continue",
+  description: "Identify actions to start, stop, and continue",
+  columns: [
+    { id: "1", title: "Start Doing", color: "#10b981" },
+    { id: "2", title: "Stop Doing", color: "#ef4444" },
+    { id: "3", title: "Continue Doing", color: "#3b82f6" }
+  ]
+}
+```
+
+**Acceptance Criteria:**
+- ✅ Templates hard-coded in app
+- ✅ Visual preview before selection
+- ✅ Instant board creation from template
+
+---
+
+### 3.3 Real-Time Collaboration
+
+#### 3.3.1 CRDT-Based State Management
+**Priority:** P0
+
+**Why CRDT:**
+- Conflict-free merging of concurrent edits
+- Works with P2P mesh network
+- No central authority needed
+- Automatic consistency
+
+**Library Choice:**
+- **Yjs** - Mature, well-documented, good React integration
+- Alternatives: Automerge (if smaller bundle needed)
+
+**Implementation:**
+```typescript
+import * as Y from 'yjs'
+import { WebrtcProvider } from 'y-webrtc'
+
+// Create shared document
+const ydoc = new Y.Doc()
+
+// Shared state
+const yCards = ydoc.getArray('cards')
+const yUsers = ydoc.getMap('users')
+
+// Sync via WebRTC
+const provider = new WebrtcProvider('retroboard-' + roomId, ydoc)
+```
+
+**Acceptance Criteria:**
+- ✅ Changes sync across all peers within 500ms
+- ✅ No conflicts with concurrent edits
+- ✅ New peers receive full state on join
+- ✅ Works with 10+ concurrent users
+
+#### 3.3.2 Card Operations
+**Priority:** P0
+
+**Data Model:**
+```typescript
+interface Card {
+  id: string;            // UUID v4
+  columnId: string;
+  content: string;       // Max 500 chars
+  author: {
+    id: string;          // Peer ID
+    name: string;        // Display name
+    color: string;       // Avatar color
+  };
+  votes: string[];       // Array of voter peer IDs
+  reactions: {
+    heart: string[];     // Peer IDs who reacted
+    thumbsup: string[];
+    lightbulb: string[];
+  };
+  createdAt: number;     // Timestamp
+  updatedAt: number;
+}
+```
+
+**Operations:**
+- **Add Card:** User adds to Yjs array, broadcasts to all peers
+- **Edit Card:** Only author can edit, updates sync via CRDT
+- **Delete Card:** Only author can delete, removed from shared state
+- **Vote:** Add peer ID to votes array
+- **React:** Add peer ID to reaction array
+
+**Requirements:**
+- In-memory only (no localStorage for cards)
+- 500 character limit per card
+- Author can edit/delete own cards only
+- All users see changes in real-time
+
+**Acceptance Criteria:**
+- ✅ Card appears for all users within 500ms
+- ✅ Edits sync without conflicts
+- ✅ Deletes propagate immediately
+- ✅ State consistent across all browsers
+
+#### 3.3.3 User Presence
+**Priority:** P0
+
+**Implementation:**
+```typescript
+interface User {
+  id: string;          // Peer ID
+  name: string;        // Display name
+  color: string;       // Avatar color
+  isHost: boolean;
+  lastSeen: number;    // Timestamp
+  isConnected: boolean;
+}
+```
+
+**Requirements:**
+- Store active users in Yjs map
+- Heartbeat every 5 seconds
+- Remove user if no heartbeat for 15 seconds
+- Show user list in header
+- Indicate host with crown icon 👑
+
+**UI Component:**
+```
+┌────────────────────────────────┐
+│ 👥 5 Active                   │
+│ ┌──────────────────────────┐ │
+│ │ 👑 Happy Panda (Host)    │ │
+│ │ 🟢 Clever Fox            │ │
+│ │ 🔵 Brave Lion            │ │
+│ │ 🟡 Smart Owl             │ │
+│ │ 🟣 Quick Rabbit          │ │
+│ └──────────────────────────┘ │
+└────────────────────────────────┘
+```
+
+**Acceptance Criteria:**
+- ✅ Users appear/disappear in real-time
+- ✅ Accurate count of connected users
+- ✅ Host clearly identified
+- ✅ Stale users removed automatically
+
+---
+
+### 3.4 Voting
+
+#### 3.4.1 Simple Dot Voting
+**Priority:** P0
+
+**Voting Model:**
+- Each user gets 5 votes (configurable by host)
+- Can allocate votes across multiple cards
+- Max 3 votes per card
+- Votes stored in card data (array of peer IDs)
+- Real-time vote count display
+
+**Host Controls:**
+```typescript
+interface VotingState {
+  enabled: boolean;
+  votesPerUser: number;
+  maxVotesPerCard: number;
+}
+```
+
+**UI States:**
+
+**Before Voting:**
+```
+[Cards displayed normally]
+(Host only): [Start Voting (5 votes per user)]
+```
+
+**During Voting:**
+```
+┌─────────────────────────────┐
+│ 🗳️ Voting Active           │
+│ You have 3 votes left       │
+└─────────────────────────────┘
+
+Card with votes:
+┌─────────────────────────────┐
+│ Better code reviews        │
+│ 🔵🔵🟢🟡 8 votes           │
+│                             │
+│ [Vote] (or [Remove Vote])  │
+└─────────────────────────────┘
+```
+
+**After Voting:**
+```
+┌─────────────────────────────┐
+│ ✅ Voting Complete          │
+│ Results sorted by votes     │
+└─────────────────────────────┘
+```
+
+**Requirements:**
+- Host enables voting via toggle
+- Cards automatically sort by vote count
+- Users see their remaining votes
+- Cannot exceed personal vote limit
+- Visual indication of own votes vs others
+
+**Acceptance Criteria:**
+- ✅ Vote counts update in real-time
+- ✅ Cannot vote when disabled
+- ✅ Cannot exceed vote limits
+- ✅ Votes persist across reconnections
+
+---
+
+### 3.5 Facilitation
+
+#### 3.5.1 Host Controls
+**Priority:** P0
+
+**Host Privileges:**
+- Start/stop voting
+- Lock board (prevent new cards)
+- Clear all cards (with confirmation)
+- Change board title
+- End session (close board)
+
+**UI - Host Toolbar:**
+```
+┌──────────────────────────────────────────┐
+│ [🗳️ Voting: Off ▼] [🔒 Lock] [🗑️ Clear] │
+└──────────────────────────────────────────┘
+```
+
+**Acceptance Criteria:**
+- ✅ Only host sees controls
+- ✅ Actions sync to all peers immediately
+- ✅ Destructive actions require confirmation
+
+#### 3.5.2 Host Transfer
+**Priority:** P0
+
+**Automatic Host Transfer:**
+- Triggered when host disconnects
+- Longest-connected peer becomes new host
+- Seamless transition (no data loss)
+- New host sees host controls appear
+
+**Manual Transfer (Optional for MVP):**
+- Host can designate new host
+- Click user in presence list → "Make Host"
+
+**Requirements:**
+- Detect host disconnection within 10 seconds
+- Elect new host automatically
+- Broadcast host change to all peers
+- New host receives full privileges
+
+**Acceptance Criteria:**
+- ✅ Session continues when host leaves
+- ✅ New host identified clearly
+- ✅ No interruption to other users
+
+---
+
+### 3.6 Data Persistence & Recovery
+
+#### 3.6.1 Local Storage (Host Only)
+**Priority:** P1
+
+**What's Stored:**
+- Board state (cards, columns, settings)
+- Template used
+- Creation timestamp
+- Last active timestamp
+
+**Purpose:**
+- Recover board if host refreshes page
+- Allow host to return to same session
+- No long-term storage (cleared after 24 hours)
+
+**Implementation:**
+```typescript
+// Save to localStorage
+localStorage.setItem('retroboard_current', JSON.stringify({
+  peerId: hostPeerId,
+  boardState: ydoc.toJSON(),
+  createdAt: Date.now()
+}))
+
+// Auto-clear after 24 hours
+if (Date.now() - createdAt > 86400000) {
+  localStorage.removeItem('retroboard_current')
+}
+```
+
+**Acceptance Criteria:**
+- ✅ Host can refresh without losing board
+- ✅ Participants reconnect to same board
+- ✅ Data cleared after 24 hours
+- ✅ No storage of other users' data
+
+#### 3.6.2 Export (Client-Side Only)
+**Priority:** P0
+
+**Export Options:**
+
+1. **CSV Export**
+   - Generated in browser
+   - Downloads immediately
+   - Includes: Column, Card Text, Author, Votes
+
+2. **JSON Export**
+   - Full board state
+   - Can be imported later (future feature)
+
+3. **Copy to Clipboard**
+   - Markdown formatted
+   - Easy paste to Slack/Notion
+
+**CSV Format:**
+```csv
+Column,Card Text,Author,Votes,Hearts,Thumbs Up,Ideas
+Start Doing,Better code reviews,Happy Panda,8,2,3,1
+Stop Doing,Long meetings,Clever Fox,5,1,2,0
+```
+
+**Markdown Format:**
+```markdown
+# Retrospective - [Date]
+
+## Start Doing
+- Better code reviews (8 votes) - Happy Panda
+- Daily standups (5 votes) - Clever Fox
+
+## Stop Doing
+- Long meetings (5 votes) - Clever Fox
+```
+
+**Implementation:**
+```typescript
+// Client-side CSV generation
+const csv = generateCSV(boardState)
+const blob = new Blob([csv], { type: 'text/csv' })
+const url = URL.createObjectURL(blob)
+downloadFile(url, 'retrospective.csv')
+```
+
+**Acceptance Criteria:**
+- ✅ Export generated entirely in browser
+- ✅ No server request made
+- ✅ File downloads immediately
+- ✅ Includes all current data
+
+---
+
+## 4. Technical Implementation
+
+### 4.1 Technology Stack
+
+```
+Frontend:
+├── React 18 + TypeScript
+├── Tailwind CSS
+├── Vite (build tool)
+└── Vercel/Netlify (hosting)
+
+P2P Layer:
+├── PeerJS (WebRTC wrapper)
+├── Yjs (CRDT state management)
+├── y-webrtc (Yjs WebRTC provider)
+└── simple-peer (fallback)
+
+Utilities:
+├── nanoid (ID generation)
+├── qrcode.react (QR codes)
+└── file-saver (export)
+```
+
+### 4.2 Data Architecture
+
+**Board State (Yjs Document):**
+```typescript
+{
+  boardId: string
+  templateId: string
+  title: string
+  columns: Array<Column>
+  cards: Array<Card>
+  users: Map<peerId, User>
+  settings: {
+    votingEnabled: boolean
+    votesPerUser: number
+    isLocked: boolean
+  }
+  host: string // Current host peer ID
+}
+```
+
+**Yjs Collections:**
+```typescript
+const ydoc = new Y.Doc()
+
+// Shared types
+const yColumns = ydoc.getArray<Column>('columns')
+const yCards = ydoc.getArray<Card>('cards')
+const yUsers = ydoc.getMap<User>('users')
+const ySettings = ydoc.getMap<any>('settings')
+```
+
+### 4.3 Connection Management
+
+**Signaling Server Options:**
+
+1. **PeerJS Cloud (Default)**
+   - Free tier: 50 concurrent connections
+   - Easy setup, zero config
+   - Fallback to other servers if down
+
+2. **Self-Hosted PeerJS**
+   - Deploy to Fly.io (free tier)
+   - More reliability
+   - ~$0/month cost
+
+**Multiple Signaling Servers:**
+```typescript
+const signalingServers = [
+  'wss://peerjs-server-1.fly.dev',
+  'wss://peerjs-server-2.railway.app',
+  'wss://0.peerjs.com' // Official PeerJS cloud
+]
+
+// Try servers in order until connection succeeds
+```
+
+**TURN Server (for NAT traversal):**
+- Use free public TURN servers
+- Or self-host coturn on Fly.io
+- Fallback for restrictive networks
+
+```typescript
+const iceServers = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { 
+    urls: 'turn:turn.example.com',
+    username: 'free',
+    credential: 'public'
+  }
+]
+```
+
+### 4.4 Performance Considerations
+
+**Bundle Size Optimization:**
+- Code splitting by route
+- Lazy load PeerJS/Yjs
+- Tree-shake unused Tailwind
+- Target: < 200KB initial bundle
+
+**Connection Optimization:**
+- Batch state updates (debounce 100ms)
+- Compress large messages
+- Limit broadcast frequency
+- Delta-sync for large documents
+
+**Scalability:**
+- Works well with 2-20 users per board
+- Mesh network (everyone connects to everyone)
+- Performance degrades with 30+ users
+- Acceptable for MVP use case
+
+---
+
+## 5. User Experience
+
+### 5.1 Key User Flows
+
+#### Flow 1: Create & Share Board
+```
+1. User lands on homepage
+   ↓
+2. Clicks "Create Board"
+   ↓
+3. Selects "Start, Stop, Continue" template
+   ↓
+4. Board created, link copied automatically
+   ↓
+5. QR code shown
+   ↓
+6. User shares link via Slack/Teams
+```
+
+#### Flow 2: Join Board & Collaborate
+```
+1. User receives link, clicks to open
+   ↓
+2. Prompted: "Enter your name" (pre-filled random)
+   ↓
+3. Clicks "Join" → Connecting...
+   ↓
+4. Board loads with existing cards
+   ↓
+5. User adds card to "Start Doing"
+   ↓
+6. Card appears for all users instantly
+   ↓
+7. Host starts voting
+   ↓
+8. User allocates 5 votes
+   ↓
+9. Results sorted by votes
+   ↓
+10. Host exports CSV
+```
+
+#### Flow 3: Host Disconnection
+```
+1. Host browser crashes
+   ↓
+2. Peers detect disconnection (10 sec)
+   ↓
+3. Longest-connected peer becomes host
+   ↓
+4. Toast: "You are now the host 👑"
+   ↓
+5. New host sees controls
+   ↓
+6. Session continues normally
+```
+
+### 5.2 UI/UX Screens
+
+#### Homepage
+```
+┌─────────────────────────────────────────┐
+│                                         │
+│           🎯 RetroBoard                 │
+│                                         │
+│   Privacy-First Team Retrospectives     │
+│                                         │
+│     ✓ 100% Free Forever               │
+│     ✓ No Data Stored                   │
+│     ✓ Peer-to-Peer                     │
+│                                         │
+│   ┌─────────────────────────────────┐ │
+│   │   Create New Board              │ │
+│   └─────────────────────────────────┘ │
+│                                         │
+│   Or enter board link:                 │
+│   [_____________________________] [Go] │
+│                                         │
+└─────────────────────────────────────────┘
+```
+
+#### Template Selection Modal
+```
+┌─────────────────────────────────────────┐
+│  Choose a Template                  [×] │
+├─────────────────────────────────────────┤
+│                                         │
+│  ┌───────────┐  ┌───────────┐         │
+│  │   Start   │  │  What Went│         │
+│  │   Stop    │  │    Well   │         │
+│  │ Continue  │  │  Needs... │         │
+│  └───────────┘  └───────────┘         │
+│                                         │
+│  ┌───────────┐  ┌───────────┐         │
+│  │    4Ls    │  │   Blank   │         │
+│  │  Liked... │  │   Board   │         │
+│  └───────────┘  └───────────┘         │
+│                                         │
+│         [Create Board]                  │
+└─────────────────────────────────────────┘
+```
+
+#### Board View (Desktop)
+```
+┌──────────────────────────────────────────────────────────┐
+│ 🎯 Sprint 42 Retro  | 👥 5 | [Export ▼] [Share] [⚙️]   │
+├──────────────────────────────────────────────────────────┤
+│ 👑 You're hosting this board                             │
+│ [🗳️ Start Voting] [🔒 Lock Board]                       │
+├────────────────┬───────────────┬─────────────────────────┤
+│  START DOING   │  STOP DOING   │   CONTINUE DOING       │
+│                │               │                         │
+│  + Add Card    │   + Add Card  │    + Add Card          │
+│                │               │                         │
+│  ┌──────────┐ │  ┌──────────┐ │   ┌──────────────────┐ │
+│  │Better    │ │  │Long      │ │   │Daily standups    │ │
+│  │code      │ │  │meetings  │ │   │                  │ │
+│  │reviews   │ │  │🔵🔵 2    │ │   │🔵🔵🔵 3         │ │
+│  │❤️2 👍3  │ │  └──────────┘ │   └──────────────────┘ │
+│  └──────────┘ │               │                         │
+│                │               │                         │
+└────────────────┴───────────────┴─────────────────────────┘
+```
+
+#### Board View (Mobile)
+```
+┌──────────────────────────┐
+│ 🎯 Retro    [☰]         │
+├──────────────────────────┤
+│ 👥 5 Active              │
+├──────────────────────────┤
+│                          │
+│ 🟢 START DOING          │
+│                          │
+│ + Add Card               │
+│                          │
+│ ┌──────────────────────┐│
+│ │ Better code reviews  ││
+│ │ ❤️2 👍3             ││
+│ └──────────────────────┘│
+│                          │
+│ ┌──────────────────────┐│
+│ │ More documentation   ││
+│ │ 👍1 💡2             ││
+│ └──────────────────────┘│
+│                          │
+│ 🔴 STOP DOING           │
+│ + Add Card               │
+│                          │
+└──────────────────────────┘
+```
+
+#### Share Modal
+```
+┌─────────────────────────────────────────┐
+│  Share This Board                   [×] │
+├─────────────────────────────────────────┤
+│                                         │
+│  Anyone with this link can join:        │
+│                                         │
+│  ┌─────────────────────────────────┐   │
+│  │ https://retroboard.app/#/abc... │   │
+│  └─────────────────────────────────┘   │
+│                [Copy Link]              │
+│                                         │
+│  Or scan this QR code:                  │
+│                                         │
+│         ┌─────────────┐                │
+│         │  QR  CODE   │                │
+│         │   IMAGE     │                │
+│         └─────────────┘                │
+│                                         │
+│  ⚠️  Keep this link private!           │
+│     Anyone with it can edit.            │
+│                                         │
+└─────────────────────────────────────────┘
+```
+
+---
+
+## 6. Development Roadmap
+
+### Week 1-2: Foundation
+- [ ] Project setup (React + Vite + TypeScript)
+- [ ] Tailwind CSS configuration
+- [ ] Basic routing (Home, Board, Not Found)
+- [ ] Template data structures
+- [ ] Homepage + template selection UI
+
+### Week 3-4: P2P Infrastructure
+- [ ] PeerJS integration
+- [ ] Yjs setup with y-webrtc
+- [ ] Board creation flow
+- [ ] Join board flow
+- [ ] Connection status UI
+- [ ] User presence tracking
+
+### Week 5-6: Core Collaboration
+- [ ] Card CRUD operations via Yjs
+- [ ] Real-time sync testing
+- [ ] Reactions system
+- [ ] Column customization
+- [ ] Board settings state
+
+### Week 7: Voting & Facilitation
+- [ ] Voting system implementation
+- [ ] Host controls UI
+- [ ] Host transfer logic
+- [ ] Lock board functionality
+- [ ] Card sorting by votes
+
+### Week 8: Polish & Export
+- [ ] CSV/Markdown export
+- [ ] QR code generation
+- [ ] Mobile responsive design
+- [ ] Error states & loading
+- [ ] Accessibility (keyboard nav)
+
+### Week 9: Testing & Launch
+- [ ] Cross-browser testing
+- [ ] Multiple device testing
+- [ ] Connection failure scenarios
+- [ ] Performance optimization
+- [ ] Deployment to Vercel
+- [ ] Documentation & launch
+
+---
+
+## 7. Edge Cases & Handling
+
+### 7.1 Connection Issues
+
+**All Peers Disconnect:**
+- Board data lost (expected behavior)
+- Show message: "Session ended. Create new board?"
+
+**Intermittent Connection:**
+- Buffer operations locally
+- Sync when reconnected
+- Show warning: "Reconnecting..."
+
+**Firewall/NAT Issues:**
+- Fall back to TURN server
+- Show warning if P2P fails: "Limited connectivity, using relay server"
+
+### 7.2 Host Scenarios
+
+**Host Refreshes Page:**
+- Restore from localStorage (if < 24hr old)
+- Reconnect to peers
+- Resume as host
+
+**No Eligible New Host:**
+- If only host in session, board ends
+- Show message: "Host disconnected, session ended"
+
+**Multiple Host Claims:**
+- Use timestamp-based election
+- Oldest connected peer wins
+- Other claims rejected
+
+### 7.3 Data Conflicts
+
+**Concurrent Card Edits:**
+- Yjs CRDT handles automatically
+- Last writer wins for text content
+- All changes preserved in history
+
+**Vote Conflicts:**
+- Votes are append-only (peer IDs in array)
+- Duplicates prevented by peer ID check
+- No conflicts possible
+
+**Race Conditions:**
+- Yjs provides eventual consistency
+- All peers converge to same state
+- May take 500ms-2s to resolve
+
+---
+
+## 8. Success Metrics
+
+### 8.1 Launch Criteria
+- ✅ Board creation works in < 1 second
+- ✅ 2 users can connect and collaborate
+- ✅ Changes sync within 500ms (on good connection)
+- ✅ Host transfer works seamlessly
+- ✅ Export generates valid CSV
+- ✅ Works on Chrome, Firefox, Safari
+
+### 8.2 Post-Launch Goals (30 days)
+- 50+ boards created
+- 30+ sessions with 3+ participants
+- Average session: 15+ minutes
+- < 10% connection failure rate
+- Positive user feedback (Twitter/Reddit)
+
+### 8.3 Performance Targets
+- Initial load: < 2 seconds
+- Time to connect: < 3 seconds
+- Sync latency: < 500ms (LAN), < 2s (WAN)
+- Works with 10+ concurrent users
+- Mobile responsive (< 3 second load on 3G)
+
+---
+
+## 9. Documentation & Support
+
+### 9.1 User Documentation
+
+**Homepage FAQ:**
+```
+Q: Where is my data stored?
+A: Nowhere! Everything lives in your browser. 
+   When you close the tab, it's gone forever.
+
+Q: What if the host leaves?
+A: No problem! Someone else automatically 
+   becomes the new host.
+
+Q: Is this really free?
+A: Yes! No premium tiers, no limits, no signup.
+
+Q: How many people can join?
+A: Up to 20 works great. More may be slower.
+
+Q: Can I save my board?
+A: Export to CSV anytime. No cloud storage.
+```
+
+**In-App Tooltips:**
+- First-time host: Show quick tutorial
+- Voting mode: Explain vote allocation
+- Export: Show format options
+
+### 9.2 Technical Documentation
+
+**For Developers:**
+- README.md with setup instructions
+- Architecture diagram
+- API documentation (Yjs state structure)
+- Contributing guide
+
+**Open Source:**
+- GitHub repository (MIT license)
+- Issue templates
+- Pull request guidelines
+
+---
+
+## 10. Future Enhancements (Post-MVP)
+
+### Phase 2: Enhanced Features
+- [ ] Action items tracking
+- [ ] Timer with notifications
+- [ ] Card grouping/clustering
+- [ ] More templates (10 total)
+- [ ] Custom column colors
+- [ ] Card attachments (images, links)
+
+### Phase 3: Advanced Collaboration
+- [ ] Anonymous mode (hide names)
+- [ ] Private cards (reveal later)
+- [ ] Board password protection (via link)
+- [ ] Icebreaker activities
+- [ ] Emoji reactions (expand beyond 3)
+
+### Phase 4: Import/Export
+- [ ] Import previous board (from JSON)
+- [ ] PDF export with formatting
+- [ ] Integration with Slack (webhook)
+- [ ] Miro/Trello board export
+
+---
+
+## 11. Marketing & Positioning
+
+### 11.1 Value Propositions
+
+**Primary:**
+- "The only retrospective tool that respects your privacy"
+- "Free forever. No data stored. No signup required."
+- "Privacy-first retrospectives for modern teams"
+
+**Secondary:**
+- "Start a retro in 10 seconds"
+- "Works on any device, no app needed"
+- "Built on peer-to-peer technology"
+
+### 11.2 Target Audience
+
+**Primary:**
+- Privacy-conscious teams
+- Startups with no budget
+- Remote/distributed teams
+- Open source communities
+
+**Secondary:**
+- Agile coaches trying new tools
+- Teams in regulated industries (healthcare, finance)
+- Education (teachers, students)
+
+### 11.3 Distribution Channels
+
+**Launch:**
+- Product Hunt
+- Hacker News
+- Reddit (r/scrum, r/agile)
+- Twitter/X
+- Dev.to blog post
+
+**Ongoing:**
+- SEO for "free retrospective tool"
+- YouTube tutorial
+- Open source community
+- Word of mouth
+
+---
+
+## 12. Cost Analysis
+
+### 12.1 MVP Costs
+
+**Infrastructure:**
+- Hosting (Vercel): $0/month (free tier)
+- Signaling server: $0/month (free tier or community servers)
+- Domain: ~$12/year
+- **Total: ~$1/month**
+
+**Development:**
+- Solo developer: 6-8 weeks
+- Or small team: 4-6 weeks
+- No ongoing backend costs
+
+### 12.2 Scaling Costs
+
+**At 1,000 concurrent boards:**
+- Static hosting: Still free (Vercel/Netlify)
+- Bandwidth: ~10GB/month = $0 (within free tier)
+- Signaling: May need dedicated PeerJS server = $5-10/month
+- **Total: ~$10/month**
+
+**At 10,000 concurrent boards:**
+- May need multiple signaling servers
+- CDN for assets
+- Estimated: $50-100/month
+
+---
+
+## 13. Open Questions
+
+1. **Connection limits:** What happens at exactly 20 users? Hard limit or graceful degradation?
+
+2. **Abuse prevention:** How to handle malicious users without moderation? Rate limiting? IP blocks?
+
+3. **Board expiry:** Should we show a warning after 2 hours of activity?
+
+4. **Offline mode:** Should we support full offline boards (no P2P) with manual share?
+
+5. **Analytics:** Track anonymous usage metrics (board count, session duration) via client-side only?
+
+---
+
+## 14. Success Definition
+
+### MVP is successful if:
+1. ✅ 50+ real retrospective sessions completed
+2. ✅ Average session duration > 15 minutes
+3. ✅ Connection success rate > 90%
+4. ✅ Positive feedback on privacy/simplicity
+5. ✅ Zero ongoing operational costs
+6. ✅ Community interest (GitHub stars, social shares)
+
+---
+
+**Document Version:** 2.0 (P2P Edition)  
+**Last Updated:** [Current Date]  
+**Status:** Ready for Development  
+**License:** MIT (Open Source)
