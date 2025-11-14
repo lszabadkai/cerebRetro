@@ -24,11 +24,11 @@ export class PeerAvatar extends LitElement {
       font-weight: 600;
       color: #fff;
       background: var(--color-primary);
-      box-shadow: var(--shadow-sm);
+      border: 2px solid rgba(255, 255, 255, 0.85);
     }
 
     .avatar.local {
-      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 0 2px var(--color-primary);
     }
 
     .typing {
@@ -38,7 +38,7 @@ export class PeerAvatar extends LitElement {
       height: 8px;
       border-radius: 999px;
       background: #22d3ee;
-      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
+      box-shadow: 0 0 0 2px var(--color-surface);
     }
   `;
 

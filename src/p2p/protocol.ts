@@ -7,7 +7,10 @@ import type {
   ToggleRevealPayload,
   ClearBoardPayload,
   PeerInfoPayload,
-  TypingPayload
+  TypingPayload,
+  CursorMovePayload,
+  ConfettiPayload,
+  MoveNotePayload
 } from './actions';
 
 export type MessageHandlers = {
@@ -19,6 +22,9 @@ export type MessageHandlers = {
   [MessageType.CLEAR_BOARD]: (message: Message<ClearBoardPayload>) => void;
   [MessageType.PEER_INFO]: (message: Message<PeerInfoPayload>) => void;
   [MessageType.TYPING]: (message: Message<TypingPayload>) => void;
+  [MessageType.CURSOR_MOVE]: (message: Message<CursorMovePayload>) => void;
+  [MessageType.CONFETTI]: (message: Message<ConfettiPayload>) => void;
+  [MessageType.MOVE_NOTE]: (message: Message<MoveNotePayload>) => void;
 };
 
 export const applyMessage = (

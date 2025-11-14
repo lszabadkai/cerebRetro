@@ -1,15 +1,14 @@
 :root {
-  --color-primary: #667eea;
-  --color-secondary: #764ba2;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-info: #3b82f6;
+  --color-primary: #2563eb;
+  --color-secondary: #1d4ed8;
+  --color-success: #16a34a;
+  --color-warning: #f97316;
+  --color-info: #0ea5e9;
   --color-surface: #ffffff;
-  --color-text: rgba(15, 23, 42, 0.96);
-  --color-muted: rgba(15, 23, 42, 0.6);
-  --color-border: rgba(255, 255, 255, 0.18);
-
-  --gradient-background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  --color-surface-subtle: #f5f5f5;
+  --color-text: #1f2937;
+  --color-muted: #6b7280;
+  --color-border: #e5e7eb;
 
   --font-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
     Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
@@ -17,8 +16,8 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
-  --shadow-sm: 0 4px 10px rgba(15, 23, 42, 0.12);
-  --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.18);
+  --shadow-sm: 0 6px 18px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 18px 36px rgba(15, 23, 42, 0.14);
 
   --transition-fast: 120ms ease;
   --transition-medium: 200ms ease;

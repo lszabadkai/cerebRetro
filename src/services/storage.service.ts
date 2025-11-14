@@ -62,7 +62,12 @@ export const mergeState = (
 
   const notes = new Map<string, Note>();
   persisted.notes.forEach(note => {
-    notes.set(note.id, { ...note, votedBy: new Set(note.votedBy) });
+    const order = typeof note.order === 'number' ? note.order : notes.size;
+    notes.set(note.id, {
+      ...note,
+      order,
+      votedBy: new Set(note.votedBy)
+    });
   });
 
   return {

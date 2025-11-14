@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { provide } from '@lit/context';
+import confetti from 'canvas-confetti';
 import { DEFAULT_PEER_NAME, ROOM_PREFIX } from '@/constants/config';
 import { columns } from '@/constants/columns';
 import { stateManager, appStateContext } from '@/state/store';
@@ -16,7 +17,10 @@ import {
   type DeleteNotePayload,
   type VoteNotePayload,
   type PeerInfoPayload,
-  type TypingPayload
+  type TypingPayload,
+  type CursorMovePayload,
+  type ConfettiPayload,
+  type MoveNotePayload
 } from '@/p2p/actions';
 import { applyMessage } from '@/p2p/protocol';
 import { createId } from '@/utils/uuid';
@@ -24,6 +28,9 @@ import { colorFromId } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
 import { exportBoard, type ExportFormat } from '@/services/export.service';
 import { showToast } from '@/services/notification.service';
+import { playSound } from '@/services/sound.service';
+import { loadProfile, saveProfile } from '@/services/profile.service';
+import { throttle } from '@/utils/throttle';
 
 const HASH_PREFIX = '#';
 
@@ -37,11 +44,58 @@ export class AppRoot extends LitElement {
   @state() private isSettingsOpen = false;
   @state() private isConfirmOpen = false;
   @state() private lastSync = Date.now();
+  @state() private showNamePrompt = false;
+  @state() private soundEnabled = true;
 
   private peerManager = new PeerManager();
   private p2pRoom: P2PRoom | null = null;
   private localPeer: Peer | null = null;
   private unsubscribe: (() => void) | null = null;
+  private typingTimeouts = new Map<string, number>();
+  private cursorTimeouts = new Map<string, number>();
+
+  private emitCursorMovement = throttle((payload: CursorMovePayload) => {
+    this.broadcastMessage(MessageType.CURSOR_MOVE, payload);
+  }, 80);
+
+  private handlePointerMove = (event: PointerEvent) => {
+    if (!this.localPeer) {
+      return;
+    }
+
+    const width = window.innerWidth || 1;
+    const height = window.innerHeight || 1;
+    const x = Math.min(Math.max(event.clientX / width, 0), 1);
+    const y = Math.min(Math.max(event.clientY / height, 0), 1);
+    const cursor = {
+      x: Number(x.toFixed(3)),
+      y: Number(y.toFixed(3))
+    };
+
+    this.localPeer = { ...this.localPeer, cursor };
+    stateManager.updatePeer(this.localPeer.id, { cursor });
+    this.emitCursorMovement(cursor);
+    this.scheduleCursorReset(this.localPeer.id);
+  };
+
+  private handleKeyDown = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.isContentEditable ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+    ) {
+      return;
+    }
+
+    const isConfettiCombo =
+      (event.metaKey || event.ctrlKey) && event.shiftKey && event.code === 'KeyK';
+
+    if (isConfettiCombo) {
+      event.preventDefault();
+      this.triggerConfetti(1);
+    }
+  };
 
   constructor() {
     super();
@@ -57,10 +111,19 @@ export class AppRoot extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this.initializeP2P();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pointermove', this.handlePointerMove);
+      window.addEventListener('keydown', this.handleKeyDown);
+    }
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pointermove', this.handlePointerMove);
+      window.removeEventListener('keydown', this.handleKeyDown);
+    }
+    this.clearAllTimers();
     this.p2pRoom?.disconnect();
     this.unsubscribe?.();
   }
@@ -78,15 +141,21 @@ export class AppRoot extends LitElement {
   private initializeLocalPeer() {
     const peerId = createId(8);
     const shortId = peerId.slice(-4).toUpperCase();
-    const color = colorFromId(peerId);
+    const profile = typeof window !== 'undefined' ? loadProfile() : null;
+    const savedName = profile?.name?.trim();
+    const hasProfile = Boolean(savedName && profile?.color);
+    const color = profile?.color ?? colorFromId(peerId);
+    const name = hasProfile ? (savedName as string) : `${DEFAULT_PEER_NAME} ${shortId}`;
     const peer: Peer = {
       id: peerId,
-      name: `${DEFAULT_PEER_NAME} ${shortId}`,
+      name,
       color,
       joinedAt: Date.now()
     };
     this.localPeer = peer;
     this.peerManager.setLocalPeer(peer);
+    this.showNamePrompt = !hasProfile;
+    this.soundEnabled = profile?.soundEnabled ?? true;
   }
 
   private hydrateFromStorage() {
@@ -128,8 +197,8 @@ export class AppRoot extends LitElement {
         this.broadcastPeerInfo();
       }
     });
-
     this.p2pRoom.setPeerLeaveHandler(peerId => {
+      this.clearPeerTimers(peerId);
       stateManager.removePeer(peerId);
     });
 
@@ -138,7 +207,7 @@ export class AppRoot extends LitElement {
       stateManager.setConnectionStatus('connected');
       this.broadcastPeerInfo();
       const currentState = stateManager.getState();
-      this.p2pRoom.broadcastState(serializeState(currentState));
+      this.p2pRoom?.broadcastState(serializeState(currentState));
     } catch (error) {
       console.error('Failed to connect to room', error);
       stateManager.setConnectionStatus('disconnected');
@@ -187,7 +256,8 @@ export class AppRoot extends LitElement {
           revealed: m.payload.note.revealed,
           createdAt: m.payload.note.createdAt,
           authorId: m.payload.note.authorId,
-          color: m.payload.note.color
+          color: m.payload.note.color,
+          order: m.payload.note.order ?? Date.now()
         });
       },
       [MessageType.UPDATE_NOTE]: m => {
@@ -220,7 +290,35 @@ export class AppRoot extends LitElement {
         });
       },
       [MessageType.TYPING]: m => {
-        stateManager.updatePeer(m.peerId, { isTyping: m.payload.isTyping });
+        const isTyping = m.payload.isTyping;
+        const typingColumn = isTyping ? m.payload.column ?? null : null;
+        stateManager.updatePeer(m.peerId, {
+          isTyping,
+          typingColumn,
+          typingUpdatedAt: Date.now()
+        });
+        if (isTyping) {
+          this.scheduleTypingReset(m.peerId);
+        } else {
+          this.clearTypingReset(m.peerId);
+        }
+      },
+      [MessageType.CURSOR_MOVE]: m => {
+        const x = Math.min(Math.max(m.payload.x, 0), 1);
+        const y = Math.min(Math.max(m.payload.y, 0), 1);
+        stateManager.updatePeer(m.peerId, {
+          cursor: {
+            x,
+            y
+          }
+        });
+        this.scheduleCursorReset(m.peerId);
+      },
+      [MessageType.CONFETTI]: m => {
+        this.launchConfetti(m.payload.intensity);
+      },
+      [MessageType.MOVE_NOTE]: m => {
+        stateManager.moveNote(m.payload.id, m.payload.toColumn, m.payload.beforeId ?? null);
       }
     });
   }
@@ -240,13 +338,16 @@ export class AppRoot extends LitElement {
       revealed: note.revealed,
       createdAt: note.createdAt,
       authorId: note.authorId,
-      color: note.color
+      color: note.color,
+      order: note.order ?? Date.now()
     };
     stateManager.addNote(runtimeNote);
+    const storedNote = stateManager.getState().notes.get(runtimeNote.id) ?? runtimeNote;
+    void playSound('note-added', this.soundEnabled);
     this.broadcastMessage(MessageType.ADD_NOTE, {
       note: {
-        ...runtimeNote,
-        votedBy: Array.from(runtimeNote.votedBy)
+        ...storedNote,
+        votedBy: Array.from(storedNote.votedBy)
       }
     });
   }
@@ -283,12 +384,14 @@ export class AppRoot extends LitElement {
       return;
     }
     stateManager.voteNote(event.detail.id, this.localPeer.id);
+    void playSound('vote', this.soundEnabled);
     this.broadcastMessage(MessageType.VOTE_NOTE, event.detail);
   }
 
   private handleToggleReveal() {
     const next = !this.appState.revealed;
     stateManager.setReveal(next);
+    void playSound('reveal', this.soundEnabled);
     this.broadcastMessage(MessageType.TOGGLE_REVEAL, { revealed: next });
   }
 
@@ -302,16 +405,103 @@ export class AppRoot extends LitElement {
     if (!this.localPeer) {
       return;
     }
-    stateManager.updatePeer(this.localPeer.id, { isTyping: event.detail.isTyping });
-    this.broadcastMessage(MessageType.TYPING, event.detail);
+    const { isTyping } = event.detail;
+    const columnId = isTyping ? event.detail.column ?? null : null;
+    stateManager.updatePeer(this.localPeer.id, {
+      isTyping,
+      typingColumn: columnId,
+      typingUpdatedAt: Date.now()
+    });
+    this.localPeer = {
+      ...this.localPeer,
+      isTyping,
+      typingColumn: columnId,
+      typingUpdatedAt: Date.now()
+    };
+    if (isTyping) {
+      this.scheduleTypingReset(this.localPeer.id);
+    } else {
+      this.clearTypingReset(this.localPeer.id);
+    }
+    this.broadcastMessage(MessageType.TYPING, {
+      isTyping,
+      column: columnId
+    });
+  }
+
+  private handleMoveNote(event: CustomEvent<MoveNotePayload>) {
+    event.stopPropagation();
+    const { id, toColumn, beforeId } = event.detail;
+    stateManager.moveNote(id, toColumn, beforeId ?? null);
+    this.broadcastMessage(MessageType.MOVE_NOTE, { id, toColumn, beforeId: beforeId ?? null });
+  }
+
+  private handleChangeSound(enabled: boolean) {
+    this.soundEnabled = enabled;
+    this.persistProfile();
+  }
+
+  private persistProfile() {
+    if (!this.localPeer) {
+      return;
+    }
+    saveProfile({
+      name: this.localPeer.name,
+      color: this.localPeer.color,
+      soundEnabled: this.soundEnabled
+    });
+  }
+
+  private handleProfileSubmit(event: CustomEvent<{ name: string; color: string }>) {
+    event.stopPropagation();
+    if (!this.localPeer) {
+      return;
+    }
+
+    const name = event.detail.name.trim();
+    if (!name) {
+      return;
+    }
+    const color = event.detail.color;
+
+    this.localPeer = { ...this.localPeer, name, color };
+    stateManager.updatePeer(this.localPeer.id, { name, color });
+    this.persistProfile();
+    this.showNamePrompt = false;
+    this.broadcastPeerInfo();
+  }
+
+  private triggerConfetti(intensity = 1) {
+    this.launchConfetti(intensity);
+    const payload: ConfettiPayload = {
+      intensity,
+      timestamp: Date.now()
+    };
+    this.broadcastMessage(MessageType.CONFETTI, payload);
+  }
+
+  private launchConfetti(intensity = 1) {
+    const particleCount = Math.max(80, Math.round(180 * intensity));
+    confetti({
+      particleCount,
+      spread: 70,
+      ticks: 200,
+      origin: { y: 0.6 },
+      disableForReducedMotion: true
+    });
   }
 
   private handleChangeName(name: string) {
     if (!this.localPeer) {
       return;
     }
-    this.localPeer = { ...this.localPeer, name };
-    stateManager.updatePeer(this.localPeer.id, { name });
+    const trimmed = name.trim();
+    if (!trimmed) {
+      return;
+    }
+    this.localPeer = { ...this.localPeer, name: trimmed };
+    stateManager.updatePeer(this.localPeer.id, { name: trimmed });
+    this.persistProfile();
     this.broadcastPeerInfo();
   }
 
@@ -321,6 +511,7 @@ export class AppRoot extends LitElement {
     }
     this.localPeer = { ...this.localPeer, color };
     stateManager.updatePeer(this.localPeer.id, { color });
+    this.persistProfile();
     this.broadcastPeerInfo();
   }
 
@@ -342,12 +533,93 @@ export class AppRoot extends LitElement {
     this.isConfirmOpen = !this.isConfirmOpen;
   }
 
+  private scheduleTypingReset(peerId: string) {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const existing = this.typingTimeouts.get(peerId);
+    if (existing) {
+      window.clearTimeout(existing);
+    }
+    const timeout = window.setTimeout(() => {
+      this.typingTimeouts.delete(peerId);
+      const peer = stateManager.getState().peers.get(peerId);
+      if (!peer) {
+        return;
+      }
+      stateManager.updatePeer(peerId, {
+        isTyping: false,
+        typingColumn: null,
+        typingUpdatedAt: Date.now()
+      });
+      if (this.localPeer?.id === peerId) {
+        this.localPeer = {
+          ...this.localPeer,
+          isTyping: false,
+          typingColumn: null,
+          typingUpdatedAt: Date.now()
+        };
+      }
+    }, 4000);
+    this.typingTimeouts.set(peerId, timeout);
+  }
+
+  private clearTypingReset(peerId: string) {
+    const existing = this.typingTimeouts.get(peerId);
+    if (existing) {
+      window.clearTimeout(existing);
+      this.typingTimeouts.delete(peerId);
+    }
+  }
+
+  private scheduleCursorReset(peerId: string) {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const existing = this.cursorTimeouts.get(peerId);
+    if (existing) {
+      window.clearTimeout(existing);
+    }
+    const timeout = window.setTimeout(() => {
+      this.cursorTimeouts.delete(peerId);
+      const peer = stateManager.getState().peers.get(peerId);
+      if (!peer) {
+        return;
+      }
+      stateManager.updatePeer(peerId, { cursor: undefined });
+      if (this.localPeer?.id === peerId) {
+        this.localPeer = { ...this.localPeer, cursor: undefined };
+      }
+    }, 5000);
+    this.cursorTimeouts.set(peerId, timeout);
+  }
+
+  private clearCursorReset(peerId: string) {
+    const existing = this.cursorTimeouts.get(peerId);
+    if (existing) {
+      window.clearTimeout(existing);
+      this.cursorTimeouts.delete(peerId);
+    }
+  }
+
+  private clearPeerTimers(peerId: string) {
+    this.clearTypingReset(peerId);
+    this.clearCursorReset(peerId);
+  }
+
+  private clearAllTimers() {
+    this.typingTimeouts.forEach(timeout => window.clearTimeout(timeout));
+    this.cursorTimeouts.forEach(timeout => window.clearTimeout(timeout));
+    this.typingTimeouts.clear();
+    this.cursorTimeouts.clear();
+  }
+
   static styles = css`
     :host {
       display: grid;
       grid-template-rows: auto 1fr auto;
       min-height: 100vh;
-      background: var(--gradient-background);
+      background: var(--color-surface-subtle);
       color: var(--color-text);
     }
 
@@ -395,8 +667,13 @@ export class AppRoot extends LitElement {
           @delete-note=${this.handleDeleteNote}
           @vote-note=${this.handleVoteNote}
           @typing=${this.handleTyping}
+          @move-note=${this.handleMoveNote}
         ></retro-board>
       </main>
+      <peer-cursors
+        .peers=${Array.from(this.appState.peers.values())}
+        .localPeerId=${this.localPeer?.id ?? null}
+      ></peer-cursors>
       <status-bar
         .connectionStatus=${this.appState.connectionStatus}
         .peerCount=${peerCount}
@@ -405,11 +682,14 @@ export class AppRoot extends LitElement {
       ${this.isSettingsOpen
         ? html`<settings-modal
             .peer=${this.localPeer}
+            .soundEnabled=${this.soundEnabled}
             @close=${this.toggleSettings}
             @change-name=${(event: CustomEvent<string>) =>
               this.handleChangeName(event.detail)}
             @change-color=${(event: CustomEvent<string>) =>
               this.handleChangeColor(event.detail)}
+            @change-sound=${(event: CustomEvent<boolean>) =>
+              this.handleChangeSound(event.detail)}
           ></settings-modal>`
         : nothing}
       ${this.isConfirmOpen
@@ -422,6 +702,13 @@ export class AppRoot extends LitElement {
               this.handleClearBoard();
             }}
           ></confirm-modal>`
+        : nothing}
+      ${this.showNamePrompt && this.localPeer
+        ? html`<name-prompt
+            .initialName=${this.localPeer.name}
+            .initialColor=${this.localPeer.color}
+            @submit-profile=${this.handleProfileSubmit}
+          ></name-prompt>`
         : nothing}
       <toast-container></toast-container>
     `;

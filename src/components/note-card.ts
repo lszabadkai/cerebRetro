@@ -9,6 +9,7 @@ export class NoteCard extends LitElement {
   @property({ type: Object }) localPeer: Peer | null = null;
 
   @state() private editing = false;
+  @state() private dragging = false;
 
   static styles = css`
     :host {
@@ -16,21 +17,25 @@ export class NoteCard extends LitElement {
     }
 
     .card {
-      background: #fff7ed;
+      background: var(--color-surface);
       border-radius: var(--radius-md);
-      padding: 14px;
-      box-shadow: var(--shadow-sm);
-      border: 1px solid rgba(15, 23, 42, 0.08);
+      padding: 14px 14px 14px 18px;
+      border: 1px solid var(--color-border);
       display: flex;
       flex-direction: column;
       gap: 12px;
       position: relative;
-      transition: transform var(--transition-medium), box-shadow var(--transition-medium);
+      transition: border-color var(--transition-medium), transform var(--transition-medium);
     }
 
     .card:hover {
+      border-color: var(--color-primary);
       transform: translateY(-2px);
-      box-shadow: var(--shadow-md);
+    }
+
+    .card.dragging {
+      opacity: 0.6;
+      transform: scale(0.98);
     }
 
     .card .text.obscured {
@@ -53,16 +58,18 @@ export class NoteCard extends LitElement {
     }
 
     .icon-btn {
-      background: rgba(15, 23, 42, 0.05);
+      background: var(--color-surface-subtle);
       border-radius: var(--radius-sm);
       padding: 6px 10px;
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      border: 1px solid transparent;
+      transition: border-color var(--transition-fast), background var(--transition-fast);
     }
 
     .icon-btn.voted {
-      background: rgba(102, 126, 234, 0.16);
+      border-color: var(--color-primary);
       color: var(--color-primary);
       font-weight: 600;
     }
@@ -70,7 +77,7 @@ export class NoteCard extends LitElement {
     .delete {
       margin-left: auto;
       background: transparent;
-      color: rgba(239, 68, 68, 0.8);
+      color: #dc2626;
     }
 
     .author {
@@ -97,7 +104,13 @@ export class NoteCard extends LitElement {
     const revealNote = this.revealed || this.note.revealed || isAuthor;
 
     return html`
-      <article class="card" style="background:${this.note.color ?? '#fff7ed'}">
+      <article
+        class="card ${this.dragging ? 'dragging' : ''}"
+        style="border-left: 4px solid ${this.note.color ?? '#93c5fd'}"
+        draggable="true"
+        @dragstart=${this.onDragStart}
+        @dragend=${this.onDragEnd}
+      >
         ${this.editing
           ? html`<note-editor
               .text=${this.note.text}
@@ -170,5 +183,24 @@ export class NoteCard extends LitElement {
         composed: true
       })
     );
+  }
+
+  private onDragStart(event: DragEvent) {
+    if (!this.note) {
+      return;
+    }
+    event.dataTransfer?.setData(
+      'application/json',
+      JSON.stringify({ id: this.note.id, column: this.note.column })
+    );
+    event.dataTransfer?.setData('text/plain', this.note.id);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+    }
+    this.dragging = true;
+  }
+
+  private onDragEnd() {
+    this.dragging = false;
   }
 }

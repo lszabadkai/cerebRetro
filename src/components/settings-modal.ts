@@ -5,8 +5,10 @@ import type { Peer } from '@/types';
 @customElement('settings-modal')
 export class SettingsModal extends LitElement {
   @property({ type: Object }) peer: Peer | null = null;
+  @property({ type: Boolean }) soundEnabled = true;
   @state() private name = '';
   @state() private color = '#667eea';
+  @state() private sound = true;
 
   static styles = css`
     :host {
@@ -65,6 +67,22 @@ export class SettingsModal extends LitElement {
       background: none;
     }
 
+    .toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .toggle span {
+      font-weight: 600;
+    }
+
+    .toggle input {
+      width: 40px;
+      height: 20px;
+    }
+
     footer {
       display: flex;
       justify-content: flex-end;
@@ -87,12 +105,12 @@ export class SettingsModal extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.syncFromPeer();
+    this.syncFromInputs();
   }
 
   updated(changed: Map<string, unknown>): void {
-    if (changed.has('peer')) {
-      this.syncFromPeer();
+    if (changed.has('peer') || changed.has('soundEnabled')) {
+      this.syncFromInputs();
     }
   }
 
@@ -112,6 +130,10 @@ export class SettingsModal extends LitElement {
             Note color
             <input type="color" .value=${this.color} @input=${this.onColor} />
           </label>
+          <label class="toggle">
+            <span>Sound effects</span>
+            <input type="checkbox" .checked=${this.sound} @change=${this.onSound} />
+          </label>
           <footer>
             <button type="button" class="secondary" @click=${this.close}>Cancel</button>
             <button type="submit" class="primary">Save</button>
@@ -129,10 +151,17 @@ export class SettingsModal extends LitElement {
     this.color = (event.target as HTMLInputElement).value;
   }
 
+  private onSound(event: Event) {
+    this.sound = (event.target as HTMLInputElement).checked;
+  }
+
   private save(event: Event) {
     event.preventDefault();
     this.dispatchEvent(new CustomEvent('change-name', { detail: this.name, bubbles: true, composed: true }));
     this.dispatchEvent(new CustomEvent('change-color', { detail: this.color, bubbles: true, composed: true }));
+    this.dispatchEvent(
+      new CustomEvent('change-sound', { detail: this.sound, bubbles: true, composed: true })
+    );
     this.close();
   }
 
@@ -140,8 +169,9 @@ export class SettingsModal extends LitElement {
     this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
   }
 
-  private syncFromPeer() {
+  private syncFromInputs() {
     this.name = this.peer?.name ?? '';
     this.color = this.peer?.color ?? '#667eea';
+    this.sound = this.soundEnabled;
   }
 }

@@ -13,18 +13,18 @@ export class AppHeader extends LitElement {
   static styles = css`
     :host {
       display: block;
-      background: rgba(255, 255, 255, 0.18);
-      backdrop-filter: blur(20px);
+      background: var(--color-surface);
       border-bottom: 1px solid var(--color-border);
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
     }
 
     header {
       max-width: 1200px;
       margin: 0 auto;
-      padding: 20px 24px;
+      padding: 18px 24px;
       display: flex;
       align-items: center;
-      gap: 24px;
+      gap: 16px;
       flex-wrap: wrap;
     }
 
@@ -32,24 +32,23 @@ export class AppHeader extends LitElement {
       display: flex;
       flex-direction: column;
       gap: 4px;
-      color: #fff;
     }
 
     .title h1 {
-      font-size: 1.6rem;
+      font-size: 1.5rem;
       font-weight: 700;
     }
 
     .title span {
       font-size: 0.9rem;
-      opacity: 0.75;
+      color: var(--color-muted);
     }
 
     .actions {
       margin-left: auto;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       flex-wrap: wrap;
     }
 
@@ -58,30 +57,25 @@ export class AppHeader extends LitElement {
       color: #fff;
       padding: 10px 16px;
       border-radius: var(--radius-sm);
-      transition: transform var(--transition-fast), box-shadow var(--transition-fast);
-      box-shadow: var(--shadow-sm);
+      transition: box-shadow var(--transition-fast), transform var(--transition-fast);
     }
 
     button.primary:hover {
+      box-shadow: var(--shadow-sm);
       transform: translateY(-1px);
-      box-shadow: var(--shadow-md);
     }
 
     button.ghost {
-      background: rgba(255, 255, 255, 0.12);
-      color: #fff;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      padding: 10px 14px;
+      background: var(--color-surface-subtle);
+      color: var(--color-text);
+      border: 1px solid var(--color-border);
+      padding: 9px 14px;
       border-radius: var(--radius-sm);
       transition: background var(--transition-fast);
     }
 
     button.ghost:hover {
-      background: rgba(255, 255, 255, 0.2);
-    }
-
-    .export {
-      position: relative;
+      background: #e5e7eb;
     }
 
     details {
@@ -98,20 +92,21 @@ export class AppHeader extends LitElement {
     }
 
     details[open] > summary {
-      background: rgba(255, 255, 255, 0.22);
+      background: #e5e7eb;
     }
 
     .dropdown {
       position: absolute;
       top: calc(100% + 8px);
       right: 0;
-      background: #fff;
+      background: var(--color-surface);
       color: var(--color-text);
       border-radius: var(--radius-sm);
-      box-shadow: var(--shadow-md);
+      box-shadow: var(--shadow-sm);
       min-width: 160px;
       padding: 8px 0;
       z-index: 10;
+      border: 1px solid var(--color-border);
     }
 
     .dropdown button {
@@ -123,7 +118,7 @@ export class AppHeader extends LitElement {
     }
 
     .dropdown button:hover {
-      background: rgba(102, 126, 234, 0.12);
+      background: var(--color-surface-subtle);
     }
 
     peer-list {
@@ -134,7 +129,6 @@ export class AppHeader extends LitElement {
       .actions {
         margin-left: 0;
         width: 100%;
-        justify-content: flex-start;
       }
     }
   `;

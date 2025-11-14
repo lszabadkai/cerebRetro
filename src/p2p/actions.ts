@@ -1,6 +1,6 @@
 import type { Message } from '@/types/messages';
 import { MessageType } from '@/types/messages';
-import type { Note } from '@/types';
+import type { Note, ColumnType } from '@/types';
 import type { SerializedNote } from '@/state/sync';
 
 export interface AddNotePayload {
@@ -35,6 +35,23 @@ export interface PeerInfoPayload {
 
 export interface TypingPayload {
   isTyping: boolean;
+  column: ColumnType | null;
+}
+
+export interface CursorMovePayload {
+  x: number;
+  y: number;
+}
+
+export interface ConfettiPayload {
+  intensity: number;
+  timestamp: number;
+}
+
+export interface MoveNotePayload {
+  id: string;
+  toColumn: Note['column'];
+  beforeId: string | null;
 }
 
 export type AppMessagePayload =
@@ -45,7 +62,10 @@ export type AppMessagePayload =
   | ToggleRevealPayload
   | ClearBoardPayload
   | PeerInfoPayload
-  | TypingPayload;
+  | TypingPayload
+  | CursorMovePayload
+  | ConfettiPayload
+  | MoveNotePayload;
 
 export const createMessage = <T extends AppMessagePayload>(
   type: MessageType,

@@ -21,9 +21,10 @@ export class AddNote extends LitElement {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      background: rgba(15, 23, 42, 0.04);
+      background: var(--color-surface-subtle);
       padding: 12px;
       border-radius: var(--radius-sm);
+      border: 1px dashed var(--color-border);
     }
 
     textarea {
@@ -31,14 +32,20 @@ export class AddNote extends LitElement {
       min-height: 80px;
       resize: vertical;
       border-radius: var(--radius-sm);
-      border: 1px solid rgba(15, 23, 42, 0.12);
+      border: 1px solid var(--color-border);
       padding: 10px;
       font: inherit;
+      background: var(--color-surface);
+    }
+
+    textarea:focus {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
     }
 
     button {
       align-self: flex-end;
-      background: var(--color-info);
+      background: var(--color-primary);
       color: #fff;
       padding: 8px 14px;
       border-radius: var(--radius-sm);
@@ -82,6 +89,7 @@ export class AddNote extends LitElement {
       revealed: false,
       createdAt: Date.now(),
       authorId: this.localPeer?.id ?? 'anon',
+      order: Date.now(),
       color: this.localPeer?.color
     };
 
@@ -98,9 +106,10 @@ export class AddNote extends LitElement {
   }
 
   private emitTyping(isTyping: boolean) {
+    const columnId = this.column?.id ?? null;
     this.dispatchEvent(
       new CustomEvent('typing', {
-        detail: { isTyping },
+        detail: { isTyping, column: isTyping ? columnId : null },
         bubbles: true,
         composed: true
       })

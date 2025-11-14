@@ -21,11 +21,12 @@ export class PeerList extends LitElement {
     }
 
     .badge {
-      background: rgba(255, 255, 255, 0.22);
-      color: #fff;
+      background: var(--color-surface-subtle);
+      color: var(--color-text);
       padding: 6px 10px;
       border-radius: 999px;
       font-size: 0.8rem;
+      border: 1px solid var(--color-border);
     }
   `;
 

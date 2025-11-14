@@ -32,24 +32,37 @@ export class RetroBoard extends LitElement {
     }
 
     const notes = Array.from(this.state.notes.values());
+    const peers = Array.from(this.state.peers.values());
 
     return html`
       <div class="board">
         ${this.columns.map(column => {
           const columnNotes = notes
             .filter(note => note.column === column.id)
-            .sort((a, b) => b.votes - a.votes || a.createdAt - b.createdAt);
+            .sort((a, b) => {
+              const orderA = typeof a.order === 'number' ? a.order : a.createdAt;
+              const orderB = typeof b.order === 'number' ? b.order : b.createdAt;
+              return orderA - orderB || a.createdAt - b.createdAt;
+            });
+          const typingPeers = peers.filter(
+            peer =>
+              peer.isTyping &&
+              peer.typingColumn === column.id &&
+              peer.id !== this.localPeer?.id
+          );
           return html`
             <board-column
               .column=${column}
               .notes=${columnNotes}
               .revealed=${this.state.revealed}
               .localPeer=${this.localPeer}
+              .typingPeers=${typingPeers}
               @add-note=${this.forward}
               @update-note=${this.forward}
               @delete-note=${this.forward}
               @vote-note=${this.forward}
               @typing=${this.forward}
+              @move-note=${this.forward}
             ></board-column>
           `;
         })}

@@ -11,3 +11,5 @@ import './confirm-modal';
 import './toast-notification';
 import './toast-container';
 import './status-bar';
+import './name-prompt';
+import './peer-cursors';

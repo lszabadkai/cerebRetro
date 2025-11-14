@@ -1,8 +1,9 @@
 body {
   font-family: var(--font-base);
-  background: var(--gradient-background);
+  background: var(--color-surface-subtle);
   color: var(--color-text);
   line-height: 1.5;
+  margin: 0;
 }
 
 app-root {
@@ -15,7 +16,7 @@ app-root {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.4);
+  background: rgba(107, 114, 128, 0.3);
   border-radius: 999px;
 }
 

@@ -7,7 +7,10 @@ export enum MessageType {
   TOGGLE_REVEAL = 'toggle_reveal',
   CLEAR_BOARD = 'clear_board',
   PEER_INFO = 'peer_info',
-  TYPING = 'typing'
+  TYPING = 'typing',
+  CURSOR_MOVE = 'cursor_move',
+  CONFETTI = 'confetti',
+  MOVE_NOTE = 'move_note'
 }
 
 export interface Message<T = unknown> {

@@ -46,7 +46,12 @@ export const deserializeState = (
 ): AppState => {
   const notes = new Map<string, Note>();
   wire.notes.forEach(note => {
-    notes.set(note.id, { ...note, votedBy: new Set(note.votedBy) });
+    const normalizedOrder = typeof note.order === 'number' ? note.order : notes.size;
+    notes.set(note.id, {
+      ...note,
+      order: normalizedOrder,
+      votedBy: new Set(note.votedBy)
+    });
   });
 
   return {

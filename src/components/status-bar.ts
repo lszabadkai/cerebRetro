@@ -12,8 +12,8 @@ export class StatusBar extends LitElement {
   static styles = css`
     :host {
       display: block;
-      background: rgba(0, 0, 0, 0.15);
-      color: #fff;
+      background: var(--color-surface);
+      border-top: 1px solid var(--color-border);
       padding: 12px 24px;
       font-size: 0.9rem;
     }
@@ -23,7 +23,7 @@ export class StatusBar extends LitElement {
       margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
-      gap: 18px;
+      gap: 12px;
       align-items: center;
       justify-content: space-between;
     }
@@ -31,7 +31,9 @@ export class StatusBar extends LitElement {
     .pill {
       padding: 6px 12px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.18);
+      background: var(--color-surface-subtle);
+      border: 1px solid var(--color-border);
+      color: var(--color-muted);
     }
   `;
 

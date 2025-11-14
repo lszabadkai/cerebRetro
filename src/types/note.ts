@@ -9,6 +9,7 @@ export interface Note {
   revealed: boolean;
   createdAt: number;
   authorId: string;
+  order: number;
   color?: string;
 }
 
