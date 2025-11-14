@@ -1,0 +1,25 @@
+:root {
+  --color-primary: #667eea;
+  --color-secondary: #764ba2;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-info: #3b82f6;
+  --color-surface: #ffffff;
+  --color-text: rgba(15, 23, 42, 0.96);
+  --color-muted: rgba(15, 23, 42, 0.6);
+  --color-border: rgba(255, 255, 255, 0.18);
+
+  --gradient-background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+
+  --font-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+    Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 4px 10px rgba(15, 23, 42, 0.12);
+  --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.18);
+
+  --transition-fast: 120ms ease;
+  --transition-medium: 200ms ease;
+}
